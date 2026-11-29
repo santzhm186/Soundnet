@@ -48,6 +48,7 @@
 #include "gain/Node.hpp"
 #include "midi-split/Node.hpp"
 #include "task-example/Node.hpp"
+#include "vst3-instrument/Node.hpp"
 
 namespace tri {
 inline const std::vector<NodeModule>& builtinNodeModules() {
@@ -106,6 +107,7 @@ inline const std::vector<NodeModule>& builtinNodeModules() {
         add("soundnet.gain",nodes::gain::module());
         add("soundnet.midi-split",nodes::midi_split::module());
         add("soundnet.task-example",nodes::task_example::module());
+        add("soundnet.vst3-instrument",nodes::vst3_instrument::module());
         return result;
     }();
     return modules;

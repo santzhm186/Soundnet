@@ -447,5 +447,32 @@ int main() {
         assert(!triassets::readProject(url,&why)&&[why containsString:@"Old.wav"]);
         assert([NSFileManager.defaultManager removeItemAtURL:directory error:nil]);
     }
+    // A file-backed field can carry a large instrument state through the
+    // in-memory graph, disk project, and a session with a missing node.
+    {
+        NSURL *directory=[NSURL fileURLWithPath:[NSTemporaryDirectory()
+            stringByAppendingPathComponent:NSUUID.UUID.UUIDString] isDirectory:YES];
+        NSURL *url=[directory URLByAppendingPathComponent:@"Instrument.json"];
+        NSString *state=[[NSMutableData dataWithLength:1024*1024] base64EncodedStringWithOptions:0];
+        NSDictionary *node=@{@"id":@1,@"nodeKey":@"soundnet.vst3-instrument",@"x":@0,@"y":@0,
+            @"texts":@{@"bundle":@"system:Fixture.vst3",@"class":@"123456789ABCDEFFEDCBA98765432100",@"state0":state}};
+        NSDictionary *document=@{@"version":@4,@"nodes":@[node],@"edges":@[]};
+        NSString *why=nil;
+        tri::GraphSpec graph;
+        assert(triassets::decodeGraph(document,graph,&why));
+        assert(triassets::writeProject(document,url,&why));
+        NSMutableDictionary *manifest=[NSJSONSerialization JSONObjectWithData:[NSData dataWithContentsOfURL:url]
+            options:NSJSONReadingMutableContainers error:nil];
+        assert([manifest[@"nodes"][0][@"textRefs"][@"state0"][@"path"] hasSuffix:@".vst3state"]);
+        assert([triassets::readProject(url,&why)[@"nodes"][0][@"texts"][@"state0"] isEqual:state]);
+        manifest[@"nodes"][0][@"nodeKey"]=@"example.uninstalled-instrument";
+        assert([[NSJSONSerialization dataWithJSONObject:manifest options:0 error:nil] writeToURL:url atomically:YES]);
+        NSDictionary *reopened=triassets::readProject(url,&why);
+        assert(reopened&&triassets::decodeGraph(reopened,graph,&why,false,true)&&graph.nodes[0].unavailable);
+        NSURL *copy=[directory URLByAppendingPathComponent:@"Copy.json"];
+        assert(triassets::writeProject(reopened,copy,&why));
+        assert([triassets::readProject(copy,&why)[@"nodes"][0][@"texts"][@"state0"] isEqual:state]);
+        assert([NSFileManager.defaultManager removeItemAtURL:directory error:nil]);
+    }
     puts("PASS: document versions, portable resource collections, missing modules and validation");
 }

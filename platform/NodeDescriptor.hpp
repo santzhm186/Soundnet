@@ -130,6 +130,7 @@ struct ParamSpec {
 // Text parameters are declared separately from numeric parameters: they have no
 // value range and therefore no numeric parameter ID. They persist in the
 // node-level `texts` dictionary of a v4 document.
+inline constexpr size_t maxPortableTextBytes = 16 * 1024 * 1024;
 struct TextSpec {
     const char* id;      // stable key, persisted in v4 projects
     const char* label;   // display only

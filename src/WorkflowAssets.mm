@@ -343,22 +343,30 @@ bool decodeGraph(NSDictionary *document, tri::GraphSpec& graph, NSString **why, 
         if(obj[@"texts"]) {
             id texts=obj[@"texts"];
             if(![texts isKindOfClass:NSDictionary.class])return fail(why,@"节点文本参数应为对象。");
-            size_t total=0;
+            size_t total=0, portableTotal=0;
             for(id rawKey in texts) {
                 if(![rawKey isKindOfClass:NSString.class])return fail(why,@"文本参数标识无效。");
                 id value=texts[rawKey];
                 if(![value isKindOfClass:NSString.class])return fail(why,@"文本参数值应为字符串。");
                 const char* key=[rawKey UTF8String];
-                if(!key||!tri::nodeTextSpec(node.type,key)) {
+                const auto* textSpec=key?tri::nodeTextSpec(node.type,key):nullptr;
+                if(!textSpec) {
                     if(strict)return fail(why,[NSString stringWithFormat:@"文本参数不属于该节点：%@",rawKey]);
                     continue;
                 }
                 const char* text=[value UTF8String];
                 if(!text)return fail(why,@"文本参数不是有效的 UTF-8。");
-                const size_t length=std::strlen(text);
-                if(length>maxTextBytes)return fail(why,@"文本参数过长。");
-                total+=length;
-                if(total>maxTextBytes*4)return fail(why,@"文本参数总长度超限。");
+                const size_t length=[value lengthOfBytesUsingEncoding:NSUTF8StringEncoding];
+                if(textSpec->assetExtension) {
+                    if(length>std::min(textSpec->maxBytes,tri::maxPortableTextBytes))
+                        return fail(why,@"工程文本素材超过容量。");
+                    portableTotal+=length;
+                    if(portableTotal>tri::maxPortableTextBytes)return fail(why,@"工程文本素材总长度超限。");
+                } else {
+                    if(length>maxTextBytes)return fail(why,@"文本参数过长。");
+                    total+=length;
+                    if(total>maxTextBytes*4)return fail(why,@"文本参数总长度超限。");
+                }
                 node.texts[key]=text;
             }
         }
@@ -783,7 +791,8 @@ NSDictionary *writeResource(NSDictionary *resource,NSURL *directory,NSString *fo
     if(!path)return nil;
     return @{@"kind":kind,@"name":resource[@"name"],@"path":path,@"extension":extension};
 }
-NSDictionary *readResource(NSDictionary *ref,NSURL *directory,NSString **why) {
+NSDictionary *readResource(NSDictionary *ref,NSURL *directory,NSString **why,
+                           size_t textLimit=maxTextBytes) {
     if(!named(ref)||![@[@"audio",@"clip",@"model",@"text"] containsObject:ref[@"kind"] ?: NSNull.null]) {
         fail(why,@"工程素材引用格式无效。");return nil;
     }
@@ -796,7 +805,7 @@ NSDictionary *readResource(NSDictionary *ref,NSURL *directory,NSString **why) {
         fail(why,[NSString stringWithFormat:@"工程素材类型与文件扩展名不符：%@",ref[@"path"]]);return nil;
     }
     if([kind isEqual:@"text"]) {
-        NSData *bytes=readLimited(url,maxTextBytes,nullptr);
+        NSData *bytes=readLimited(url,textLimit,nullptr);
         NSString *value=bytes?[[NSString alloc]initWithData:bytes encoding:NSUTF8StringEncoding]:nil;
         if(!value) {fail(why,[NSString stringWithFormat:@"无法读取工程文本素材 %@。",ref[@"path"]]);return nil;}
         return tri::projectresources::textResource(ref[@"name"],extension,value);
@@ -967,12 +976,13 @@ NSDictionary *readProject(NSURL *url,NSString **why) {
             [row removeObjectForKey:@"assetRef"];
         }
         if(id refs=row[@"textRefs"]) {
-            if(![refs isKindOfClass:NSDictionary.class]||
+            if(![refs isKindOfClass:NSDictionary.class]||[refs count]>128||
                (row[@"texts"]&&![row[@"texts"] isKindOfClass:NSDictionary.class])) {
                 fail(why,@"工程文本素材引用格式无效。");return nil;
             }
             NSMutableDictionary *texts=[row[@"texts"] mutableCopy] ?: [NSMutableDictionary new];
             NSMutableDictionary *types=[NSMutableDictionary new];
+            size_t portableRemaining=v6?tri::maxPortableTextBytes:maxTextBytes*4;
             for(NSString *key in refs) {
                 if(![key isKindOfClass:NSString.class]||texts[key]) {
                     fail(why,@"工程文本素材引用与节点配置不符。");return nil;
@@ -980,13 +990,17 @@ NSDictionary *readProject(NSURL *url,NSString **why) {
                 id ref=refs[key];
                 if(!v6&&[ref isKindOfClass:NSString.class])
                     ref=@{@"kind":@"text",@"name":key,@"path":ref,@"extension":[ref pathExtension].lowercaseString};
-                NSDictionary *resource=readResource(ref,directory,why);
-                if(!resource)return nil;
-                if(![resource[@"kind"] isEqual:@"text"]) {
+                if(![ref isKindOfClass:NSDictionary.class]||![ref[@"kind"] isEqual:@"text"]) {
                     fail(why,@"文本素材引用必须使用文本资源。");return nil;
                 }
-                texts[key]=resource[@"text"];
                 const auto* spec=projectTextSpec(row,key);
+                const size_t limit=!v6?maxTextBytes:
+                    spec? (spec->assetExtension?spec->maxBytes:maxTextBytes) : tri::maxPortableTextBytes;
+                NSDictionary *resource=readResource(ref,directory,why,std::min(limit,portableRemaining));
+                if(!resource)return nil;
+                NSString *value=resource[@"text"];
+                portableRemaining-=[value lengthOfBytesUsingEncoding:NSUTF8StringEncoding];
+                texts[key]=value;
                 if(!spec||!spec->assetExtension||![@(spec->assetExtension) isEqual:resource[@"extension"]])
                     types[key]=resource[@"extension"];
             }
@@ -1088,11 +1102,14 @@ bool validate(NSDictionary *node,NSString **why,bool decodeResources) {
     id textTypes=node[@"textResourceTypes"];
     if(textTypes&&(![textTypes isKindOfClass:NSDictionary.class]||[textTypes count]>128))
         return invalid(@"文本资源类型声明无效。");
+    size_t portableBytes=0;
     for(id key in textTypes) {
         id value=[node[@"texts"] isKindOfClass:NSDictionary.class]?node[@"texts"][key]:nil;
-        if(!identifier(key)||!extension(textTypes[key])||![value isKindOfClass:NSString.class]||
-           [value lengthOfBytesUsingEncoding:NSUTF8StringEncoding]>triassets::maxTextBytes)
+        if(!identifier(key)||!extension(textTypes[key])||![value isKindOfClass:NSString.class])
             return invalid(@"文本资源类型或内容无效。");
+        const auto length=[value lengthOfBytesUsingEncoding:NSUTF8StringEncoding];
+        if(length>maxPortableTextBytes-portableBytes)return invalid(@"工程文本素材总长度超限。");
+        portableBytes+=length;
     }
     if(resources&&(![resources isKindOfClass:NSDictionary.class]||[resources count]>1024))
         return invalid(@"节点资源集合格式无效或资源数量超过 1024。");

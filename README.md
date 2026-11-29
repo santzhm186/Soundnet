@@ -16,6 +16,8 @@ Soundnet is a native macOS app for composing, playing, and processing music on a
 
 Try [Audio Clip and Compressor](examples/audio-clip-compressor.json) for audio effects, [Sampler Pluck](examples/sampler-pluck.json) for a MIDI-controlled instrument, or [Clip to MIDI](examples/clip-to-midi.json) for MIDI output. See the [example notes](examples/README.md) for what starts each patch.
 
+To play an installed VST3 instrument or sampler, add the **VST3 Instrument** node. See the [VST3 instrument setup guide](docs/VST3音源.md) for routing and saving sounds.
+
 ## Work on the canvas
 
 The node library groups **Notes**, **Sound Sources**, and **Audio Processing** as creative nodes. **Transport & Control** and **Project & I/O** have a separate background. Search in English or Chinese, click a result to insert it, or drag it onto the canvas.
