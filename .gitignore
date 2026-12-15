@@ -1,5 +1,7 @@
 .DS_Store
 build/
+.vs/
+CMakeUserPresets.json
 *.dSYM/
 *.o
 *.app/

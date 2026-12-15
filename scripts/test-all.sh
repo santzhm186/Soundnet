@@ -3,12 +3,20 @@
 # Usage: scripts/test-all.sh [build-directory]
 set -euo pipefail
 shopt -s nullglob
+root="$(cd "$(dirname "$0")/.." && pwd)"
+case "$(uname -s)" in
+  MINGW*|MSYS*)
+    powershell=pwsh.exe
+    command -v "$powershell" >/dev/null || powershell=powershell.exe
+    cd "$root"
+    exec "$powershell" -NoProfile -File scripts/build-windows.ps1 -BuildDirectory "${1:-build/windows}" -Test -NodeTests
+    ;;
+esac
 export PYTHONDONTWRITEBYTECODE=1
 export SOUNDNET_NO_AUTOSAVE=1
 # Never race a running app's language preference while UI tests switch locales.
 export SOUNDNET_PREFERENCES_SUITE="com.soundnet.tests.$$"
 trap 'defaults delete "$SOUNDNET_PREFERENCES_SUITE" >/dev/null 2>&1 || true' EXIT
-root="$(cd "$(dirname "$0")/.." && pwd)"
 build="${1:-$root/build/tests}"
 mkdir -p "$build"
 cd "$root"
@@ -17,7 +25,10 @@ python3 -B tests/NodeRegistryGeneratorTests.py
 
 cxx=(xcrun clang++ -std=c++17 -O2 -mmacosx-version-min=13.0)
 tests=()
-for source in tests/*Tests.cpp; do tests+=("$(basename "$source" .cpp)"); done
+for source in tests/*Tests.cpp; do
+  case "$source" in tests/Windows*|tests/Wasapi*) continue ;; esac
+  tests+=("$(basename "$source" .cpp)")
+done
 for name in "${tests[@]}"; do
   echo "== compile $name"
   "${cxx[@]}" "tests/$name.cpp" -o "$build/$name"

@@ -1,5 +1,6 @@
 #pragma once
 #include "../GraphSpec.hpp"
+#include "../PerformanceBudget.hpp"
 #include "RealtimeAsset.hpp"
 #include "MidiInputCapture.hpp"
 #include "MidiControllerState.hpp"
@@ -9,7 +10,8 @@
 #include <mutex>
 namespace tri {
 class InstanceGraph {
-    static constexpr int quantum=128,eventCapacity=4096;
+    static constexpr int quantum=performance::defaultAudioQuantum;
+    static constexpr size_t eventCapacity=performance::defaultEventCapacity;
     using Event=KernelMidiEvent;
     using Trigger=KernelTriggerEvent;
     struct Note {uint8_t velocity=0;uint64_t token=0;};

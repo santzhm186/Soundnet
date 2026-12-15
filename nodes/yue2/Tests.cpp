@@ -1,3 +1,4 @@
+// soundnet-platform: macos
 #include "Kernel.hpp"
 #include "Node.hpp"
 #include "../../platform/musicgen/MusicGenBackend.hpp"

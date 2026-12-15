@@ -2,13 +2,40 @@
 
 简体中文 · [English](README.md)
 
-Soundnet 是一个原生 macOS 音乐节点工具。可以在画布上把音符、音源和效果器接成一条声音链，把 DAW 的音频接进来处理，也可以用触发器安排片段何时开始和停止。同一工程可以在独立 App 或 Audio Unit v2 乐器插件里打开。
+Soundnet **3.0.0** 是一款音乐节点工具。你可以在画布上连接音符、音源、效果器和输出，也可以用触发器安排片段的起止时间。[Windows 预览版](#windows)提供原生编辑器和命令行渲染工具，[macOS 版](#macos)提供独立 App 和 Audio Unit v2 乐器插件。
 
 ![Soundnet 节点画布，左侧是五类节点，中间的四个渐变区域展示三声部编配，右侧是所选节点的参数](docs/workflow-zh.png)
 
-*图中是重新摆放在当前画布上的[三声部编配示例](examples/three-voice-arrangement.v4.json)。*
+*图中是 macOS 上的[三声部编配示例](examples/three-voice-arrangement.v4.json)，同一份工程也能在 Windows Studio 中打开。*
 
-## 先试一个工程
+## Windows
+
+在 Windows 11 x64 上安装 Visual Studio 2022，勾选「使用 C++ 的桌面开发」、Windows SDK 和 CMake 工具。脚本会查找 Visual Studio 自带的 CMake，也可以使用单独安装的 CMake 3.21 及以上版本。安装 Python 3.8 以上版本可启用注册表和命令行测试。
+
+在仓库根目录打开 PowerShell，构建、测试并打开示例。
+
+```powershell
+pwsh -File scripts/build-windows.ps1 -Test -Package
+$bin = ".\build\windows\bin\RelWithDebInfo"
+$song = ".\examples\three-voice-arrangement.v4.json"
+& "$bin\soundnet-studio.exe" $song
+```
+
+脚本还会在 `build/windows/` 生成 ZIP。解压后可以直接启动 Studio，将随附的示例 JSON 拖进窗口。点击「播放」通过默认 WASAPI 设备试听，点击「停止」结束播放。双击左侧节点即可插入，拖动端口连线，右键点击输入端口断线。用滚轮缩放，拖动画布空白处平移，按 **Home** 查看全图。
+
+在同一窗口执行以下命令，可校验工程并按项目设定导出 8 秒立体声 WAV。离线导出无需声卡。
+
+```powershell
+& "$bin\soundnet-portable.exe" --validate $song
+& "$bin\soundnet-portable.exe" --export $song ".\build\arrangement.wav" 8
+& "$bin\soundnet-portable.exe" --inspect-wav ".\build\arrangement.wav"
+```
+
+**工程兼容范围。** Studio 支持打开无素材的 v4 和 v6 JSON，保存为 v6。含内嵌或外部素材的工程会被拒绝打开，以免另存时丢失内容。缺失节点会保留占位，播放和导出前必须补齐节点。Windows 目前使用内置节点，尚未提供动态 `.soundnode` 刷新、VST3 音源、输入录音、AI 生成和 macOS 专用节点面板。构建选项、测试与快捷键见 [Windows 开发与性能](docs/Windows-开发与性能.md)。
+
+## macOS
+
+### 先试一个工程
 
 1. 在 Soundnet 工具条点「打开」，载入[循环三次，再等待](examples/three-loops-then-wait.json)。
 2. 点「播放」。第一个 MIDI 片段循环三次后停止，再等一秒触发第二个片段。点「停止」或按 **⌘.** 停止全图。
@@ -16,7 +43,7 @@ Soundnet 是一个原生 macOS 音乐节点工具。可以在画布上把音符�
 
 想试声音处理，可以打开[音频片段与压缩器](examples/audio-clip-compressor.json)。想用 MIDI 演奏，可以试[拨弦采样器](examples/sampler-pluck.json)；也可以打开[MIDI 片段转 MIDI 输出](examples/clip-to-midi.json)。每个工程的启动方式见[示例说明](examples/README.md)。
 
-## 在画布上搭建
+### 在画布上搭建
 
 节点库把**音符、发声、声音处理**归为创作节点，把**走带与控制、工程与 I/O**归为辅助节点，两组用不同背景区分。支持中英文搜索，可单击插入，也可拖到画布。
 
@@ -26,7 +53,7 @@ Soundnet 是一个原生 macOS 音乐节点工具。可以在画布上把音符�
 
 拖线时线尾跟随鼠标，并吸附到匹配的输入。节点卡片显示主要参数，载入音频素材的节点还可以显示波形。选中节点后，可在右侧编辑完整参数。
 
-## 创作、演奏与导出
+### 创作、演奏与导出
 
 - **编配音符。** 在钢琴卷帘编辑 MIDI 音符和控制器事件，搭建和弦进行，拆分三声部，也可以把 MIDI 送到外部乐器。
 - **搭建音源与效果。** 用振荡器或采样器发声，将立体声音频送入效果器。用触发器安排循环、等待与条件播放。时间码提供共享的时间基准，需要节奏的节点各自设置。
@@ -36,7 +63,7 @@ Soundnet 是一个原生 macOS 音乐节点工具。可以在画布上把音符�
 
 工程保存为 v6 JSON。移动或备份工程时，若有同名的 `.assets` 文件夹，请和 JSON 一起携带。
 
-## 构建与安装
+### 构建与安装
 
 Soundnet 3.0.0 支持 macOS 13 及以上，覆盖 Apple Silicon 与 Intel。源码构建需要支持 C++23 的 Xcode Command Line Tools。
 
@@ -50,6 +77,8 @@ Soundnet 3.0.0 支持 macOS 13 及以上，覆盖 Apple Silicon 与 Intel。源�
 
 安装 AU 时，将 `Soundnet.component` 放入 `~/Library/Audio/Plug-Ins/Components/`，再重新打开宿主。在 Logic Pro 的软件乐器轨选择「AU Instruments → Soundnet → Soundnet」。Soundnet 与早期 Ternary 共用插件标识，安装其中一份即可。
 
+macOS 的工程校验和导出命令由 App 提供。
+
 ```sh
 app=build/release/Soundnet.app/Contents/MacOS/Soundnet
 "$app" --validate examples/three-voice-arrangement.v4.json
@@ -60,7 +89,7 @@ app=build/release/Soundnet.app/Contents/MacOS/Soundnet
 
 ## 开发节点
 
-Soundnet 使用 SDK 2 和节点包 ABI 2。节点源码放在 `nodes/<slug>/`，可以独立构建为 `.soundnode` 包。将兼容的包放入 `~/Library/Application Support/Soundnet/Nodes`，再点击节点库「刷新」。同 key 的用户包可覆盖内置包，普通节点更新无需重新构建宿主。
+Soundnet 使用 SDK 2 和节点包 ABI 2。节点源码放在 `nodes/<slug>/`。在 macOS 上，将独立构建的兼容 `.soundnode` 包放入 `~/Library/Application Support/Soundnet/Nodes`，再点击节点库「刷新」。同 key 的用户包可覆盖内置包，普通节点更新无需重新构建宿主。Windows 使用静态注册表，新增节点后运行 `python scripts/generate-node-registry.py`，再用 `pwsh -File scripts/build-windows.ps1 -NodeTests` 重新构建和测试。
 
 开发从 [AGENTS.md](AGENTS.md)、[项目宪法](docs/项目宪法.md)和[编写新节点](docs/编写新节点.md)开始。操作细节见[中文使用说明](docs/使用说明.txt)，版本历史见[更新日志](CHANGELOG.md)，发布验证及范围见 [3.0.0 基础验收](docs/3.0.0-基础验收.md)。
 

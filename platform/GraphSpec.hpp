@@ -37,12 +37,16 @@ struct GraphNode {
     // newer build still round-trips. They are excluded from execution.
     bool unavailable=false;
     std::string unavailableReason;
+    // Opaque editor metadata (including unresolved parameter keys). Owned by
+    // the document and ignored by the compiler and kernels.
+    std::string documentExtras{};
 };
 
 struct GraphEdge {
     InstanceID source=0,target=0;
     int port=0,sourcePort=0;             // resolved indices for the engine
     std::string portId,sourcePortId;     // persisted stable IDs
+    std::string documentExtras{};
 };
 
 struct GraphSpec {
@@ -50,6 +54,7 @@ struct GraphSpec {
     std::vector<GraphEdge> edges;
     std::string projectId;
     bool environmentRequired=false;
+    std::string documentExtras{};
 };
 
 

@@ -1,0 +1,64 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 21,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "windows-portable",
+      "displayName": "Soundnet portable Windows host",
+      "description": "Builds Windows Studio, the CLI, and the portable test suite.",
+      "binaryDir": "${sourceDir}/build/windows",
+      "generator": "Visual Studio 17 2022",
+      "architecture": "x64",
+      "cacheVariables": {
+        "SOUNDNET_BUILD_PORTABLE_CLI": "ON",
+        "SOUNDNET_BUILD_PORTABLE_TESTS": "ON",
+        "SOUNDNET_BUILD_WASAPI": "ON",
+        "SOUNDNET_BUILD_WINDOWS_GUI": "ON",
+        "SOUNDNET_ENABLE_SANITIZERS": "OFF",
+        "SOUNDNET_ENABLE_WARNINGS": "ON"
+      }
+    },
+    {
+      "name": "portable-sanitize",
+      "displayName": "Soundnet portable sanitizer build",
+      "inherits": "windows-portable",
+      "binaryDir": "${sourceDir}/build/portable-sanitize",
+      "cacheVariables": {
+        "SOUNDNET_ENABLE_SANITIZERS": "ON"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "windows-portable",
+      "configurePreset": "windows-portable",
+      "configuration": "RelWithDebInfo",
+      "jobs": 6
+    },
+    {
+      "name": "portable-sanitize",
+      "configurePreset": "portable-sanitize",
+      "configuration": "RelWithDebInfo",
+      "jobs": 4
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "windows-portable",
+      "configurePreset": "windows-portable",
+      "configuration": "RelWithDebInfo",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "portable-sanitize",
+      "inherits": "windows-portable",
+      "configurePreset": "portable-sanitize"
+    }
+  ]
+}

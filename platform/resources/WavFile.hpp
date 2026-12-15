@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <string>
 #include <vector>
@@ -19,7 +20,7 @@ inline void put32(std::vector<uint8_t>& bytes,uint32_t value) {
 inline bool write(const std::string& path,const std::vector<float>& left,
                   const std::vector<float>& right,double rate,std::string& why,int bits=16) {
     if(left.empty()||left.size()!=right.size()){why="没有可导出的音频。";return false;}
-    if(rate<1000||rate>384000){why="采样率超出范围。";return false;}
+    if(!std::isfinite(rate)||rate<1000||rate>384000){why="采样率超出范围。";return false;}
     if(bits!=16&&bits!=24&&bits!=32){why="位深必须是 16、24 或 32（浮点）。";return false;}
     const uint32_t bytesPerSample=uint32_t(bits/8);
     const uint32_t blockAlign=2*bytesPerSample;
@@ -38,7 +39,7 @@ inline bool write(const std::string& path,const std::vector<float>& left,
     put16(header,uint16_t(blockAlign));put16(header,uint16_t(bits));
     const char data[]="data";header.insert(header.end(),data,data+4);
     put32(header,dataBytes);
-    std::ofstream out(path,std::ios::binary);
+    std::ofstream out(std::filesystem::u8path(path),std::ios::binary);
     if(!out){why="无法创建 WAV 文件。";return false;}
     out.write(reinterpret_cast<const char*>(header.data()),std::streamsize(header.size()));
     std::vector<uint8_t> block;
@@ -66,6 +67,7 @@ inline bool write(const std::string& path,const std::vector<float>& left,
             block.clear();
         }
     }
+    out.close();
     if(!out){why="写入 WAV 文件失败。";return false;}
     return true;
 }

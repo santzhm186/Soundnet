@@ -49,7 +49,7 @@ inline bool render(GraphSpec graph,double seconds,double rate,Result& result,std
     };
     if(cancel())return false;
     if(!(seconds>.05)||seconds>120){why="导出时长需在 0.05–120 秒之间。";return false;}
-    if(rate<8000||rate>192000){why="导出采样率需在 8–192 kHz 之间。";return false;}
+    if(!std::isfinite(rate)||rate<8000||rate>192000){why="导出采样率需在 8–192 kHz 之间。";return false;}
     // SMF conversion tempo encodes elapsed seconds; it is not a project BPM.
     const double bpm=120;
     if(!normalizeGraph(graph,&why))return false;

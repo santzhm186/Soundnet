@@ -2,13 +2,40 @@
 
 English · [简体中文](README.zh-CN.md)
 
-Soundnet is a native macOS app for composing, playing, and processing music on a node canvas. Connect note sources to instruments and effects, route audio from a DAW through a patch, or use triggers to decide when clips start and stop. Run the same project in the standalone app or as an Audio Unit v2 instrument.
+Soundnet **3.0.0** is a node canvas for composing and processing music. Connect note sources to instruments and effects, then route the result to an output. The [Windows preview](#windows) includes a native editor and a command-line renderer. The [macOS build](#macos) includes the standalone app and an Audio Unit v2 instrument.
 
 ![Soundnet canvas with the five node categories, a three-voice arrangement across four color zones, and the selected node’s inspector](docs/workflow.png)
 
-*The [Three-Voice Arrangement](examples/three-voice-arrangement.v4.json) patch, laid out on the current canvas.*
+*The [Three-Voice Arrangement](examples/three-voice-arrangement.v4.json) on macOS. The same example opens in Windows Studio.*
 
-## Try a project
+## Windows
+
+For Windows 11 x64, install Visual Studio 2022 with **Desktop development with C++**, a Windows SDK and CMake 3.21 or later. The script can find Visual Studio’s bundled CMake. Python 3.8+ enables the registry and CLI tests.
+
+Run these commands in PowerShell from the repository root.
+
+```powershell
+pwsh -File scripts/build-windows.ps1 -Test -Package
+$bin = ".\build\windows\bin\RelWithDebInfo"
+$song = ".\examples\three-voice-arrangement.v4.json"
+& "$bin\soundnet-studio.exe" $song
+```
+
+The build also creates a ZIP in `build/windows/`. Extract it to run Studio with the bundled example. Studio uses Chinese labels. Click **播放** to play through the default WASAPI output and **停止** to stop. Double-click a node in the library to insert it, drag between ports to connect, and right-click an input to disconnect. Use the wheel to zoom, drag empty space to pan, and press **Home** to fit the graph.
+
+To validate and export without an audio device, run the following commands in the same shell. The example exports eight seconds at the project's sample rate and bit depth.
+
+```powershell
+& "$bin\soundnet-portable.exe" --validate $song
+& "$bin\soundnet-portable.exe" --export $song ".\build\arrangement.wav" 8
+& "$bin\soundnet-portable.exe" --inspect-wav ".\build\arrangement.wav"
+```
+
+**Project compatibility.** Studio opens graph-only v4 and v6 JSON and saves v6. It rejects projects containing embedded or referenced assets to prevent data loss. Missing nodes remain editable placeholders, and playback and export require a complete registry. Windows currently uses built-in nodes. Dynamic `.soundnode` refresh, VST3 instruments, input recording, AI generation and the macOS node panels are unavailable. See the [Windows guide](docs/Windows-开发与性能.md) for build options, tests and shortcuts.
+
+## macOS
+
+### Try a project
 
 1. Open Soundnet and choose **Open**. Load [Three Loops, Then Wait](examples/three-loops-then-wait.json).
 2. Click **Play**. The first MIDI clip plays three loops and stops, then a trigger starts the second clip one second later. Click **Stop** or press **⌘.** to stop the graph.
@@ -18,7 +45,7 @@ Try [Audio Clip and Compressor](examples/audio-clip-compressor.json) for audio e
 
 To play an installed VST3 instrument or sampler, add the **VST3 Instrument** node. See the [VST3 instrument setup guide](docs/VST3音源.md) for routing and saving sounds.
 
-## Work on the canvas
+### Work on the canvas
 
 The node library groups **Notes**, **Sound Sources**, and **Audio Processing** as creative nodes. **Transport & Control** and **Project & I/O** have a separate background. Search in English or Chinese, click a result to insert it, or drag it onto the canvas.
 
@@ -26,7 +53,7 @@ The canvas follows the signal path through four softly blended zones: **Note Sou
 
 Cables follow the pointer and snap to a compatible input. Node cards show key parameters and, where available, an audio waveform. Select a node to edit its full settings in the inspector.
 
-## Play, process, and export
+### Play, process, and export
 
 - **Compose and arrange.** Edit MIDI clips in a piano roll with note and controller lanes. Build chord progressions, split them into three voices, or send MIDI to external instruments.
 - **Build instruments and effects.** Play oscillators or samples, process stereo audio through effects, and use triggers for loops, delays, and conditional playback. Timecode provides a shared reference, and nodes that use tempo set it individually.
@@ -36,7 +63,7 @@ Cables follow the pointer and snap to a compatible input. Node cards show key pa
 
 Soundnet saves projects as v6 JSON. When a project has a matching `.assets` folder, keep it alongside the JSON when moving or backing up the project.
 
-## Build and install
+### Build and install
 
 Soundnet 3.0.0 targets macOS 13 and later on Apple Silicon and Intel. Use Xcode Command Line Tools with C++23 support.
 
@@ -50,6 +77,8 @@ The build writes the app, the AU component, and the node SDK to `build/release/`
 
 To install the AU, copy `Soundnet.component` into `~/Library/Audio/Plug-Ins/Components/` and reopen the host. In Logic Pro, choose **AU Instruments → Soundnet → Soundnet** on a software instrument track. Soundnet and the earlier Ternary component share an identifier, so install only one of them.
 
+Use the app binary for validation and export on macOS.
+
 ```sh
 app=build/release/Soundnet.app/Contents/MacOS/Soundnet
 "$app" --validate examples/three-voice-arrangement.v4.json
@@ -60,7 +89,7 @@ app=build/release/Soundnet.app/Contents/MacOS/Soundnet
 
 ## Develop a node
 
-Soundnet uses SDK 2 and node package ABI 2. Each node lives under `nodes/<slug>/` and builds into its own `.soundnode` package. Install a compatible package in `~/Library/Application Support/Soundnet/Nodes` and click **Refresh** in the node library. Packages with the same key can override the bundled version, and ordinary updates take effect without rebuilding the host.
+Soundnet uses SDK 2 and node package ABI 2. Each node lives under `nodes/<slug>/`. On macOS, install a compatible `.soundnode` package in `~/Library/Application Support/Soundnet/Nodes` and click **Refresh** in the node library. Packages with the same key can override the bundled version, and ordinary updates take effect without rebuilding the host. On Windows, regenerate the static registry with `python scripts/generate-node-registry.py` and run `pwsh -File scripts/build-windows.ps1 -NodeTests` to rebuild and test the portable modules.
 
 Read [AGENTS.md](AGENTS.md), the [project constitution](docs/项目宪法.md), and the [node authoring guide](docs/编写新节点.md). See the [Chinese user guide](docs/使用说明.txt) for operating details, the [changelog](CHANGELOG.md) for release history, and the [3.0.0 verification record](docs/3.0.0-基础验收.md) for release checks and their scope.
 

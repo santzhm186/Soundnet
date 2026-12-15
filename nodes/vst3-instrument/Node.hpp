@@ -2,6 +2,7 @@
 #include "../../platform/NodeDescriptor.hpp"
 #include "Kernel.hpp"
 // soundnet-module: soundnet.vst3-instrument
+// soundnet-platform: macos
 
 namespace tri::nodes::vst3_instrument {
 inline NodeModule module() {

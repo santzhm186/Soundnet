@@ -12,7 +12,9 @@
 #include "project-settings/Editor.hpp"
 #include "task-example/Editor.hpp"
 #include "voice-arranger/Editor.hpp"
+#if defined(__APPLE__)
 #include "vst3-instrument/Editor.hpp"
+#endif
 #include "yue2/Editor.hpp"
 
 namespace tri {
@@ -26,7 +28,9 @@ inline NodeEditorFactory nodeEditorFactory(const char* key) {
     if(std::strcmp(key,"soundnet.project-settings")==0)return nodes::project_settings::editor;
     if(std::strcmp(key,"soundnet.task-example")==0)return nodes::task_example::editor;
     if(std::strcmp(key,"soundnet.voice-arranger")==0)return nodes::voice_arranger::editor;
+#if defined(__APPLE__)
     if(std::strcmp(key,"soundnet.vst3-instrument")==0)return nodes::vst3_instrument::editor;
+#endif
     if(std::strcmp(key,"soundnet.yue2")==0)return nodes::yue2::editor;
     return nullptr;
 }

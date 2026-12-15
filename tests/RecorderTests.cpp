@@ -3,7 +3,8 @@
 #include "../src/WavFile.hpp"
 #include <cstdio>
 #include <cassert>
-#include <cstdio>
+#include <filesystem>
+#include <memory>
 #include <vector>
 
 int main() {
@@ -27,7 +28,8 @@ int main() {
     assert(recorder.overflow.load());
     recorder.stop();
 
-    TRIRealtime realtime;
+    auto realtimeStorage=std::make_unique<TRIRealtime>();
+    auto& realtime=*realtimeStorage;
     realtime.dsp.prepare(48000);
     realtime.recording.start(48000, 1.0);
     float outL[128] = {}, outR[128] = {};
@@ -48,12 +50,10 @@ int main() {
     std::vector<float> left(realtime.recording.left.begin(), realtime.recording.left.begin() + 128);
     std::vector<float> right(realtime.recording.right.begin(), realtime.recording.right.begin() + 128);
     std::string why;
-    const std::string path = "/tmp/soundnet-recorder-test.wav";
-    assert(tri::wav::write(path, left, right, 48000, why));
-    FILE *file = std::fopen(path.c_str(), "rb");
-    assert(file && std::fseek(file, 0, SEEK_END) == 0 && std::ftell(file) > 44);
-    std::fclose(file);
-    std::remove(path.c_str());
+    const auto path = std::filesystem::temp_directory_path()/std::filesystem::u8path("Soundnet 录音测试.wav");
+    assert(tri::wav::write(path.u8string(), left, right, 48000, why));
+    assert(std::filesystem::file_size(path)==44+128*2*2);
+    std::filesystem::remove(path);
 
     // Standalone transport drops scheduled future MIDI as well as live input.
     // A Stop/Play pair before the next callback still drains the old queue.
