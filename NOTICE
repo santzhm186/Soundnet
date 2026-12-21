@@ -4,7 +4,8 @@ Synthesizer node setup, modulation and sound-generation logic, and the
 high-, middle-, and low-voice sound mapping code were built by
 hehongze88@gmail.com and submitted to Soundnet by Santzhm186.
 
-Soundnet's own code is licensed under the MIT License (see LICENSE).
+Soundnet uses the custom NO Claude, NO Anthropic license (see LICENSE).
+The contribution credited above retains the original MIT terms.
 
 The Soundnet Audio Unit uses Apple's AudioUnitSDK under the Apache License,
 Version 2.0. See au/vendor/LICENSE.txt in the source repository or

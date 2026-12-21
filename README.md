@@ -97,4 +97,6 @@ Read [AGENTS.md](AGENTS.md), the [project constitution](docs/项目宪法.md), a
 
 Thanks to [hehongze88@gmail.com](mailto:hehongze88@gmail.com) for the synthesizer setup, modulation and sound-generation logic, and sound mapping for the high, middle, and low voices. Santzhm186 submitted that contribution to Soundnet.
 
-Soundnet’s own code uses the [MIT License](LICENSE). The bundled Apple AudioUnitSDK retains its [Apache-2.0 license](au/vendor/LICENSE.txt). See [NOTICE](NOTICE).
+**[NO Claude, NO Anthropic](LICENSE)** is a custom license. Commercial use, modification and redistribution are allowed for eligible users. Derivatives must retain the full terms. Anthropic, its affiliates and employees are excluded. Do not supply covered material to Claude, ClaudeBot or related systems for crawling, training, distillation or evaluation. Developers may use Claude Code for their own applications. Covered material may be processed only for transient assistance with no retention, training, evaluation or other reuse. Third-party terms and prior grants remain intact.
+
+The synthesizer contribution credited in [NOTICE](NOTICE) retains its MIT terms. The bundled Apple AudioUnitSDK retains its [Apache-2.0 license](au/vendor/LICENSE.txt). See [NOTICE](NOTICE).

@@ -17,4 +17,4 @@
 - 刷新整批校验后原子发布；旧代码和 Objective-C 类不热卸载。二进制镜像、包资源快照及注册目录修订各有 512 个的进程预算，达到预算须重启；加载后发现接口无效的镜像也计入预算。
 - 修改前检查工作区。并行只动负责文件，公共接口变化及时同步，不覆盖未提交工作。
 - 节点修改运行本目录与相关集成测试；平台修改运行 `scripts/test-all.sh` 并按影响运行消毒器/并发检查；发布运行 `scripts/verify-release.sh`。文档标准不代表发布验收已完成。
-- 署名 **Santzhm186**，保留 README/NOTICE 中 hehongze88@gmail.com 的贡献致谢；自有代码 MIT，第三方许可独立保留。
+- 署名 **Santzhm186**，保留 README/NOTICE 中 hehongze88@gmail.com 的贡献致谢；自有代码遵循 LICENSE 中的 NO Claude, NO Anthropic 条款，第三方许可独立保留。
