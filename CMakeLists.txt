@@ -123,7 +123,7 @@ if(WIN32 AND SOUNDNET_BUILD_WINDOWS_GUI)
   add_executable(soundnet-studio WIN32 tools/soundnet-windows.cpp)
   soundnet_configure_target(soundnet-studio)
   target_link_libraries(soundnet-studio PRIVATE soundnet-studio-core
-    user32 gdi32 comdlg32 comctl32 shell32 ole32)
+    user32 gdi32 gdiplus dwmapi uxtheme comdlg32 comctl32 shell32 ole32)
   install(TARGETS soundnet-studio RUNTIME DESTINATION .)
 endif()
 
