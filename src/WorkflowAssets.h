@@ -19,8 +19,11 @@ bool decodeGraph(NSDictionary *document, tri::GraphSpec &graph, NSString **why,
 // Upgrade a v3 document to the canonical v4 shape: nodeKey, stable parameter
 // keys, stable port IDs. Unknown nodes and their edges are preserved verbatim.
 NSDictionary *canonicalGraph(NSDictionary *document, NSString **why);
-// Disk project manifests use references. The in-memory v4 graph and AU state
-// continue to carry the resolved assets for the editor and runtime.
+// Disk project manifests are v5/v6 inputs and v6 outputs. readProject resolves
+// them to a self-contained v4 graph; writeProject always writes v6 plus a sibling
+// .assets directory, using relative refs and an atomic manifest replacement.
+// Opaque graph fields are retained where the migration path can preserve them;
+// absolute paths are never written as asset references.
 NSURL *autosaveURL();
 NSDictionary *readProject(NSURL *url, NSString **why);
 bool writeProject(NSDictionary *document, NSURL *url, NSString **why);

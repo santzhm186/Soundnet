@@ -5,7 +5,7 @@ from pathlib import Path
 
 def build(source, destination, sdk, library, architectures):
     source=source.resolve();sdk=sdk.resolve();library=library.resolve()
-    declaration=(source/'Node.hpp').read_text()
+    declaration=(source/'Node.hpp').read_text(encoding='utf-8')
     match=re.search(r'^// soundnet-module: ([a-z0-9][a-z0-9_.-]+)$',declaration,re.M)
     if not match:raise ValueError('Node.hpp must declare soundnet-module')
     key=match[1];namespace=source.name.replace('-','_')
@@ -28,9 +28,9 @@ def build(source, destination, sdk, library, architectures):
         for base in [local,sdk/'platform']:
             for path in base.rglob('*'):
                 if path.is_file() and path.suffix in ('.h','.hpp','.mm'):
-                    classes.update(re.findall(r'@interface\s+([A-Za-z_]\w*)',path.read_text(errors='ignore')))
+                    classes.update(re.findall(r'@interface\s+([A-Za-z_]\w*)',path.read_text(encoding='utf-8',errors='ignore')))
         aliases=stage/'ClassAliases.h'
-        aliases.write_text('\n'.join('#define '+name+' '+name+suffix for name in sorted(classes))+'\n')
+        aliases.write_text('\n'.join('#define '+name+' '+name+suffix for name in sorted(classes))+'\n',encoding='utf-8',newline='\n')
         wrapper='#include "platform/NodePackage.hpp"\n#include "nodes/'+source.name+'/Node.hpp"\n'
         editor='nullptr'
         if (local/'Editor.hpp').exists():
@@ -38,7 +38,7 @@ def build(source, destination, sdk, library, architectures):
             editor='reinterpret_cast<void*>(&tri::nodes::'+namespace+'::editor)'
         wrapper+='extern "C" __attribute__((visibility("default"))) const tri::NodePackageAPI* soundnet_node_v2(){\n'
         wrapper+='static const tri::NodePackageAPI api=[] { tri::NodePackageAPI a; a.key="'+key+'"; a.module=&tri::nodes::'+namespace+'::module; a.editor='+editor+'; '+('a.editorContextSize=sizeof(tri::NodeEditorContext);' if (local/'Editor.hpp').exists() else '')+' return a; }();return &api;}\n'
-        entry=stage/'Entry.mm';entry.write_text(wrapper)
+        entry=stage/'Entry.mm';entry.write_text(wrapper,encoding='utf-8',newline='\n')
         package=work/(key+'.soundnode');package.mkdir()
         sources=[str(p) for p in sorted(local.rglob('*')) if p.suffix in ('.cpp','.mm') and not p.name.endswith(('Tests.cpp','Tests.mm')) and 'tests' not in p.relative_to(local).parts]
         command=['xcrun','clang++','-std=c++17','-O2','-fobjc-arc','-fvisibility=hidden','-DSOUNDNET_DYNAMIC_NODES=1','-dynamiclib','-mmacosx-version-min=13.0','-I'+str(stage),'-include',str(aliases)]
@@ -54,7 +54,7 @@ def build(source, destination, sdk, library, architectures):
         if (package/'Resources').exists():
             for path in sorted((package/'Resources').rglob('*')):
                 if path.is_file():manifest['resources'][str(path.relative_to(package/'Resources'))]=hashlib.sha256(path.read_bytes()).hexdigest()
-        (package/'manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+'\n')
+        (package/'manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+'\n',encoding='utf-8',newline='\n')
         target=destination/package.name
         previous=work/'previous'
         if target.exists():target.rename(previous)

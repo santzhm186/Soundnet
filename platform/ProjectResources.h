@@ -1,6 +1,8 @@
 #pragma once
 // Public control-thread project resource API. Resolved node configurations and
 // AU states own their resources; disk manifests carry platform-managed refs.
+// Resource dictionaries are self-contained values: paths, staging files and
+// atomic v6 manifest commits belong to the project persistence layer.
 #import <Foundation/Foundation.h>
 #include "resources/MidiClip.hpp"
 

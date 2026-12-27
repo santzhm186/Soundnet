@@ -5,6 +5,8 @@
 #include "StandardMidiFile.hpp"
 #include "AudioFile.hpp"
 #include "WavFile.hpp"
+#include "../platform/ProjectDocument.hpp"
+#include "../platform/PerformanceBudget.hpp"
 #include <climits>
 #include <set>
 #include <cmath>
@@ -236,7 +238,7 @@ bool decodeGraph(NSDictionary *document, tri::GraphSpec& graph, NSString **why, 
     if(!numeric(rawVersion))
         return fail(why,@"请选择版本 3 或 4 的 Soundnet 工作流。");
     const int version=[rawVersion intValue];
-    if((version!=3 && version!=4) || [rawVersion doubleValue]!=version)
+    if((version!=3 && version!=tri::projectMemoryVersion) || [rawVersion doubleValue]!=version)
         return fail(why,@"请选择版本 3 或 4 的 Soundnet 工作流。");
     const bool strict=version>=4;
     auto integer=[](id v,double min,double max) {
@@ -478,7 +480,7 @@ NSDictionary *canonicalGraph(NSDictionary *document, NSString **why) {
         fail(why,@"工作流应为对象。");
         return nil;
     }
-    if(numeric(document[@"version"]) && [document[@"version"] intValue]==4) {
+    if(numeric(document[@"version"]) && [document[@"version"] intValue]==tri::projectMemoryVersion) {
         // Already canonical; still validate so a corrupt v4 file never reaches
         // the engine through the editor.
         tri::GraphSpec graph;
@@ -529,26 +531,50 @@ NSDictionary *canonicalGraph(NSDictionary *document, NSString **why) {
     NSMutableArray *edges=[NSMutableArray arrayWithCapacity:graph.edges.size()];
     std::map<uint64_t,const tri::GraphNode*> byId;
     for(const auto& node:graph.nodes) byId.emplace(node.id,&node);
+    NSArray *originalEdges=[document[@"edges"] isKindOfClass:NSArray.class]?document[@"edges"]:@[];
+    NSMutableIndexSet *usedOriginalEdges=[NSMutableIndexSet indexSet];
+    auto matchesPort=[&](id raw,bool input,const tri::GraphNode* node,int expected,const std::string& expectedId) {
+        if(!node||node->unavailable) {
+            if([raw isKindOfClass:NSString.class])return expectedId==([raw UTF8String] ?: "");
+            return !raw&&expectedId.empty();
+        }
+        if([raw isKindOfClass:NSString.class])
+            return tri::nodePortIndex(node->type,input,[raw UTF8String])==expected;
+        if(numeric(raw))return [raw intValue]==expected;
+        return !raw&&expected==0;
+    };
     for(const auto& edge:graph.edges) {
-        NSMutableDictionary *row=[NSMutableDictionary new];
-        row[@"source"]=@(edge.source);row[@"target"]=@(edge.target);
         auto foundSource=byId.find(edge.source);
         const tri::GraphNode* source=foundSource==byId.end()?nullptr:foundSource->second;
+        auto foundTarget=byId.find(edge.target);
+        const tri::GraphNode* target=foundTarget==byId.end()?nullptr:foundTarget->second;
+        NSMutableDictionary *row=nil;
+        // Preserve opaque fields from the original v3 edge. Search backwards
+        // so a legacy duplicate-input edge keeps the last edge that won decode.
+        for(NSInteger index=NSInteger(originalEdges.count)-1;index>=0;--index) {
+            if([usedOriginalEdges containsIndex:NSUInteger(index)])continue;
+            id raw=originalEdges[NSUInteger(index)];
+            if(![raw isKindOfClass:NSDictionary.class]||!numeric(raw[@"source"])||
+               !numeric(raw[@"target"])||[raw[@"source"] unsignedLongLongValue]!=edge.source||
+               [raw[@"target"] unsignedLongLongValue]!=edge.target)continue;
+            if(!matchesPort(raw[@"sourcePort"],false,source,edge.sourcePort,edge.sourcePortId)||
+               !matchesPort(raw[@"port"],true,target,edge.port,edge.portId))continue;
+            row=[raw mutableCopy];[usedOriginalEdges addIndex:NSUInteger(index)];break;
+        }
+        if(!row)row=[NSMutableDictionary new];
+        row[@"source"]=@(edge.source);row[@"target"]=@(edge.target);
         std::string sourcePort=edge.sourcePortId;
         if(sourcePort.empty()&&source&&!source->unavailable)
             sourcePort=tri::nodePortId(source->type,false,size_t(edge.sourcePort));
         std::string port=edge.portId;
-        if(port.empty()) {
-            auto foundTarget=byId.find(edge.target);
-            if(foundTarget!=byId.end()&&!foundTarget->second->unavailable)
-                port=tri::nodePortId(foundTarget->second->type,true,size_t(edge.port));
-        }
+        if(port.empty()&&target&&!target->unavailable)
+            port=tri::nodePortId(target->type,true,size_t(edge.port));
         if(!sourcePort.empty())row[@"sourcePort"]=[NSString stringWithUTF8String:sourcePort.c_str()];
         if(!port.empty())row[@"port"]=[NSString stringWithUTF8String:port.c_str()];
         [edges addObject:row];
     }
-    NSMutableDictionary *result=[NSMutableDictionary new];
-    result[@"version"]=@4;
+    NSMutableDictionary *result=[document mutableCopy];
+    result[@"version"]=@(tri::projectMemoryVersion);
     result[@"projectId"]=document[@"projectId"] ?: @"local";
     result[@"nodes"]=nodes;
     result[@"edges"]=edges;
@@ -728,18 +754,40 @@ NSData *fileForAsset(NSDictionary *asset,NSString *kind,NSString **extension,NSS
 }
 
 NSURL *resolveProjectAsset(NSURL *directory,NSString *path,NSString **why) {
-    if(![path isKindOfClass:NSString.class]||!path.length||path.length>4096||path.isAbsolutePath) {
+    if(![path isKindOfClass:NSString.class]||!path.length) {
+        fail(why,@"工程素材引用须为相对路径。");return nil;
+    }
+    // Disk v6 emits forward slashes. Accept legacy Windows separators on
+    // import, then validate the normalized form before touching the filesystem.
+    NSMutableString *normalized=[path mutableCopy];
+    [normalized replaceOccurrencesOfString:@"\\" withString:@"/"
+                                   options:0 range:NSMakeRange(0,normalized.length)];
+    path=normalized;
+    if(path.length>4096||path.isAbsolutePath||[path hasPrefix:@"/"]||
+       (path.length>=2&&[path characterAtIndex:1]==':')) {
         fail(why,@"工程素材引用须为相对路径。");return nil;
     }
     for(NSString *component in [path componentsSeparatedByString:@"/"]) {
-        if(!component.length||[component isEqual:@"."]||[component isEqual:@".."]) {
-            fail(why,@"工程素材引用不能越过工程目录。");return nil;
+        if(!component.length||[component isEqual:@"."]||[component isEqual:@".."]||
+           [component rangeOfString:@":"].location!=NSNotFound||
+           [component rangeOfCharacterFromSet:[NSCharacterSet controlCharacterSet]].location!=NSNotFound) {
+            fail(why,@"工程素材引用不能越过工程目录或包含非法字符。");return nil;
         }
     }
     NSString *root=directory.path.stringByResolvingSymlinksInPath;
+    if(!root.length) {fail(why,@"工程目录无效。");return nil;}
     NSString *prefix=[root hasSuffix:@"/"]?root:[root stringByAppendingString:@"/"];
     NSURL *asset=[directory URLByAppendingPathComponent:path isDirectory:NO];
-    if(![asset.path.stringByResolvingSymlinksInPath hasPrefix:prefix]) {
+    NSString *resolved=asset.path.stringByResolvingSymlinksInPath;
+    const NSStringCompareOptions options=
+#ifdef _WIN32
+        NSCaseInsensitiveSearch|NSAnchoredSearch;
+#else
+        NSAnchoredSearch;
+#endif
+    const BOOL inside=resolved.length>prefix.length &&
+        [resolved rangeOfString:prefix options:options].location==0;
+    if(!inside) {
         fail(why,@"工程素材引用不能越过工程目录。");return nil;
     }
     return asset;
@@ -933,7 +981,7 @@ bool writeProject(NSDictionary *document,NSURL *url,NSString **why) {
         [nodes addObject:row];
     }
     NSMutableDictionary *manifest=[graph mutableCopy];
-    manifest[@"version"]=@6;
+    manifest[@"version"]=@(tri::projectDiskVersion);
     manifest[@"nodes"]=nodes;
     NSError *error=nil;
     if(![NSFileManager.defaultManager createDirectoryAtURL:directory
@@ -941,31 +989,65 @@ bool writeProject(NSDictionary *document,NSURL *url,NSString **why) {
         return fail(why,error.localizedDescription);
     NSData *json=[NSJSONSerialization dataWithJSONObject:manifest
                                options:NSJSONWritingPrettyPrinted error:&error];
-    return (json&&[json writeToURL:url options:NSDataWritingAtomic error:&error]) ||
-           fail(why,error.localizedDescription ?: @"无法保存工程文件。");
+    if(!json)return fail(why,error.localizedDescription ?: @"无法编码工程文件。");
+    if(json.length>tri::performance::maxProjectManifestBytes)
+        return fail(why,@"工程清单超过 64 MiB 上限。");
+    if(![json writeToURL:url options:NSDataWritingAtomic error:&error])
+        return fail(why,error.localizedDescription ?: @"无法保存工程文件。");
+    return true;
 }
 
 NSDictionary *readProject(NSURL *url,NSString **why) {
     if(!url.isFileURL) {fail(why,@"请选择本机工程文件。");return nil;}
     NSError *error=nil;
-    NSData *json=[NSData dataWithContentsOfURL:url options:NSDataReadingMappedIfSafe error:&error];
-    id manifest=json?[NSJSONSerialization JSONObjectWithData:json options:0 error:&error]:nil;
+    NSData *json=readLimited(url,static_cast<NSUInteger>(tri::performance::maxProjectManifestBytes),why);
+    if(!json)return nil;
+    id manifest=[NSJSONSerialization JSONObjectWithData:json options:0 error:&error];
     if(![manifest isKindOfClass:NSDictionary.class]) {
         fail(why,error.localizedDescription ?: @"工程文件无效。");return nil;
     }
-    if(![manifest[@"version"] isEqual:@5]&&![manifest[@"version"] isEqual:@6])return upgradeLegacyTakeRecords(manifest,why);
-    const bool v6=[manifest[@"version"] isEqual:@6];
+    id rawVersion=manifest[@"version"];
+    if(!numeric(rawVersion))
+        {fail(why,@"工程版本必须是正整数。");return nil;}
+    const double versionValue=[rawVersion doubleValue];
+    if(!std::isfinite(versionValue) || versionValue!=std::trunc(versionValue) ||
+       versionValue<1 || versionValue>INT_MAX)
+        {fail(why,@"工程版本必须是正整数。");return nil;}
+    const int version=static_cast<int>(versionValue);
+    if(version==3 || version==tri::projectMemoryVersion)
+        return upgradeLegacyTakeRecords(manifest,why);
+    if(version!=tri::projectLegacyDiskVersion && version!=tri::projectDiskVersion) {
+        fail(why,[NSString stringWithFormat:@"不支持的工程版本：%@。",rawVersion]);return nil;
+    }
+    const bool v6=version==tri::projectDiskVersion;
     if(![manifest[@"nodes"] isKindOfClass:NSArray.class]||
-       [manifest[@"nodes"] count]>tri::maxGraphNodes) {
-        fail(why,@"工程节点格式无效。");return nil;
+       ![manifest[@"edges"] isKindOfClass:NSArray.class]||
+       [manifest[@"nodes"] count]>tri::maxGraphNodes||
+       [manifest[@"edges"] count]>tri::maxGraphEdges) {
+        fail(why,@"工程节点或连线格式无效。");return nil;
     }
     NSURL *directory=url.URLByDeletingLastPathComponent;
     NSMutableArray *nodes=[NSMutableArray new];
+    size_t projectResourceRefs=0;
     for(id node in manifest[@"nodes"]) {
         if(![node isKindOfClass:NSDictionary.class]||node[@"asset"]||node[@"resources"]) {
             fail(why,@"工程节点须使用独立素材引用。");return nil;
         }
         NSMutableDictionary *row=[node mutableCopy];
+        if(row[@"assetRef"])++projectResourceRefs;
+        id textRefs=row[@"textRefs"];
+        if(textRefs&&(![textRefs isKindOfClass:NSDictionary.class]||[textRefs count]>128)) {
+            fail(why,@"工程文本素材引用过多或格式无效。");return nil;
+        }
+        if([textRefs isKindOfClass:NSDictionary.class])projectResourceRefs+=[textRefs count];
+        id resourceRefs=row[@"resourceRefs"];
+        if(resourceRefs&&(![resourceRefs isKindOfClass:NSDictionary.class]||[resourceRefs count]>tri::performance::maxResourceEntriesPerNode)) {
+            fail(why,@"工程资源引用过多或格式无效。");return nil;
+        }
+        if([resourceRefs isKindOfClass:NSDictionary.class])projectResourceRefs+=[resourceRefs count];
+        if(projectResourceRefs>tri::performance::maxProjectResourceEntries) {
+            fail(why,@"工程资源引用总数超过上限。");return nil;
+        }
         if(id ref=row[@"assetRef"]) {
             NSDictionary *resource=readResource(ref,directory,why);
             if(!resource)return nil;
@@ -1009,7 +1091,7 @@ NSDictionary *readProject(NSURL *url,NSString **why) {
             [row removeObjectForKey:@"textRefs"];
         }
         if(id refs=row[@"resourceRefs"]) {
-            if(![refs isKindOfClass:NSDictionary.class]||[refs count]>1024) {
+            if(![refs isKindOfClass:NSDictionary.class]||[refs count]>tri::performance::maxResourceEntriesPerNode) {
                 fail(why,@"工程资源引用集合无效。");return nil;
             }
             NSMutableDictionary *resources=[NSMutableDictionary new];
@@ -1024,7 +1106,7 @@ NSDictionary *readProject(NSURL *url,NSString **why) {
         [nodes addObject:row];
     }
     NSMutableDictionary *resolved=[manifest mutableCopy];
-    resolved[@"version"]=@4;
+    resolved[@"version"]=@(tri::projectMemoryVersion);
     resolved[@"nodes"]=nodes;
     NSDictionary *upgraded=upgradeLegacyTakeRecords(resolved,why);
     return upgraded?canonicalGraph(upgraded,why):nil;
@@ -1111,7 +1193,7 @@ bool validate(NSDictionary *node,NSString **why,bool decodeResources) {
         if(length>maxPortableTextBytes-portableBytes)return invalid(@"工程文本素材总长度超限。");
         portableBytes+=length;
     }
-    if(resources&&(![resources isKindOfClass:NSDictionary.class]||[resources count]>1024))
+    if(resources&&(![resources isKindOfClass:NSDictionary.class]||[resources count]>tri::performance::maxResourceEntriesPerNode))
         return invalid(@"节点资源集合格式无效或资源数量超过 1024。");
     size_t bytes=0;
     for(id key in resources) {
@@ -1141,7 +1223,7 @@ bool validate(NSDictionary *node,NSString **why,bool decodeResources) {
                 }
             }
         }
-        if(bytes>size_t(512)*1024*1024)return invalid(@"单个节点的资源集合超过 512 MiB。");
+        if(bytes>tri::performance::maxNodeResourceBytes)return invalid(@"单个节点的资源集合超过 512 MiB。");
     }
     if(collections&&(![collections isKindOfClass:NSDictionary.class]||[collections count]>128))
         return invalid(@"工程资源记录集合格式无效。");
